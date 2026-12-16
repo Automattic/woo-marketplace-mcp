@@ -10,6 +10,7 @@ namespace WooCommerce\MarketplaceMCP\Connect;
 use WooCommerce\MarketplaceMCP\Gateway\WccomGateway;
 use WooCommerce\MarketplaceMCP\Mcp\ServerProvider;
 use WooCommerce\MarketplaceMCP\Security\Capabilities;
+use WooCommerce\MarketplaceMCP\Services\Operations;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -23,6 +24,7 @@ final class ConnectPage {
 	const NONCE_CREATE = 'woo_marketplace_mcp_create';
 	const NONCE_REVOKE = 'woo_marketplace_mcp_revoke';
 	const NONCE_BUNDLE = 'woo_marketplace_mcp_bundle';
+	const NONCE_ACCESS = 'woo_marketplace_mcp_access';
 
 	/**
 	 * New connection to show once: client, username and password.
@@ -47,6 +49,7 @@ final class ConnectPage {
 		add_action( 'woocommerce_after_settings_advanced', array( $this, 'render' ) );
 		add_action( 'admin_post_' . self::NONCE_REVOKE, array( $this, 'handle_revoke' ) );
 		add_action( 'admin_post_' . self::NONCE_BUNDLE, array( $this, 'handle_bundle' ) );
+		add_action( 'admin_post_' . self::NONCE_ACCESS, array( $this, 'handle_access' ) );
 	}
 
 	/**
@@ -107,6 +110,21 @@ final class ConnectPage {
 	}
 
 	/**
+	 * Allow or stop installs.
+	 */
+	public function handle_access(): void {
+		check_admin_referer( self::NONCE_ACCESS );
+		$allow = isset( $_POST['allow'] ) && '1' === $_POST['allow'];
+		// Anyone who manages connections may turn this off. Turning it on needs the same access by hand.
+		if ( ! Capabilities::can_manage_connections() || ( $allow && ! Capabilities::can_change_products() ) ) {
+			wp_die( esc_html__( 'You cannot do this.', 'woo-marketplace-mcp' ), 403 );
+		}
+		Capabilities::set_installs_allowed( $allow );
+		wp_safe_redirect( add_query_arg( 'installs', $allow ? '1' : '0', self::get_url() ) );
+		exit;
+	}
+
+	/**
 	 * Download the Claude Desktop bundle.
 	 */
 	public function handle_bundle(): void {
@@ -151,9 +169,16 @@ final class ConnectPage {
 		<?php // The wc-settings-prevent-change-event class stops WooCommerce treating these fields as unsaved settings. ?>
 		<div id="<?php echo esc_attr( self::SLUG ); ?>" class="wmm wc-settings-prevent-change-event">
 			<h2><?php esc_html_e( 'WooCommerce.com MCP', 'woo-marketplace-mcp' ); ?></h2>
-			<p class="wmm-intro"><?php esc_html_e( 'Connect an AI assistant so you can ask it what you have bought on WooCommerce.com and which products need an update. Assistants can look, but cannot install, update or change anything.', 'woo-marketplace-mcp' ); ?></p>
+			<p class="wmm-intro"><?php esc_html_e( 'Connect an AI assistant so you can ask it what you have bought on WooCommerce.com and which products need an update. You can also allow it to install them.', 'woo-marketplace-mcp' ); ?></p>
 
 			<?php
+			// phpcs:ignore WordPress.Security.NonceVerification -- Only picks a message.
+			$installs = isset( $_GET['installs'] ) && empty( $_POST ) ? sanitize_key( wp_unslash( $_GET['installs'] ) ) : '';
+			if ( '1' === $installs ) {
+				wp_admin_notice( esc_html__( 'Assistants can now install and activate purchases. Restart your assistant so it finds the new tools.', 'woo-marketplace-mcp' ), self::notice( 'success' ) );
+			} elseif ( '0' === $installs ) {
+				wp_admin_notice( esc_html__( 'Assistants can no longer install or activate anything.', 'woo-marketplace-mcp' ), self::notice( 'success' ) );
+			}
 			if ( $this->error ) {
 				wp_admin_notice( esc_html( $this->error->get_error_message() ), self::notice( 'error' ) );
 			} elseif ( '1' === $revoked ) {
@@ -169,6 +194,8 @@ final class ConnectPage {
 				$this->render_form( $blocked );
 			}
 			$this->render_connections();
+			$this->render_access();
+			$this->render_activity();
 			?>
 		</div>
 		<?php
@@ -390,6 +417,84 @@ final class ConnectPage {
 				<?php endforeach; ?>
 			</tbody>
 		</table>
+		<?php
+	}
+
+	/**
+	 * Render the setting that lets assistants install.
+	 */
+	private function render_access(): void {
+		$allowed = Capabilities::are_installs_allowed();
+		?>
+		<h3><?php esc_html_e( 'What assistants can do', 'woo-marketplace-mcp' ); ?></h3>
+		<p>
+			<strong><?php echo esc_html( $allowed ? __( 'Assistants can list, install and activate purchases.', 'woo-marketplace-mcp' ) : __( 'Assistants can only look.', 'woo-marketplace-mcp' ) ); ?></strong>
+			<?php esc_html_e( 'This applies to every connected assistant.', 'woo-marketplace-mcp' ); ?>
+		</p>
+		<?php if ( ! $allowed ) : ?>
+			<p><?php esc_html_e( 'If you allow installs, assistants can install products you have bought on WooCommerce.com and activate plugins. They cannot install anything else. Most assistants ask you before each change, but your store cannot check that they did. Back up your store first.', 'woo-marketplace-mcp' ); ?></p>
+		<?php endif; ?>
+		<?php if ( $allowed || Capabilities::can_change_products() ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<?php wp_nonce_field( self::NONCE_ACCESS, '_wpnonce', true ); ?>
+				<input type="hidden" name="action" value="<?php echo esc_attr( self::NONCE_ACCESS ); ?>" />
+				<input type="hidden" name="allow" value="<?php echo $allowed ? '0' : '1'; ?>" />
+				<button type="submit" class="button"><?php echo esc_html( $allowed ? __( 'Stop allowing installs', 'woo-marketplace-mcp' ) : __( 'Allow installs', 'woo-marketplace-mcp' ) ); ?></button>
+			</form>
+		<?php else : ?>
+			<p><?php esc_html_e( 'Only an administrator who can install plugins and themes can allow this.', 'woo-marketplace-mcp' ); ?></p>
+		<?php endif; ?>
+		<?php
+	}
+
+	/**
+	 * Render recent changes.
+	 */
+	private function render_activity(): void {
+		$operations = array_slice( ( new Operations() )->get_all(), 0, 10 );
+		if ( ! $operations ) {
+			return;
+		}
+		$actions  = array(
+			'install'  => __( 'Install', 'woo-marketplace-mcp' ),
+			'activate' => __( 'Activate', 'woo-marketplace-mcp' ),
+		);
+		$statuses = array(
+			'running'   => __( 'Running', 'woo-marketplace-mcp' ),
+			'succeeded' => __( 'Done', 'woo-marketplace-mcp' ),
+			'failed'    => __( 'Failed', 'woo-marketplace-mcp' ),
+		);
+		?>
+		<h3><?php esc_html_e( 'Recent activity', 'woo-marketplace-mcp' ); ?></h3>
+		<div class="wmm-scroll">
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th scope="col"><?php esc_html_e( 'Time', 'woo-marketplace-mcp' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Assistant', 'woo-marketplace-mcp' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Action', 'woo-marketplace-mcp' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Product', 'woo-marketplace-mcp' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Result', 'woo-marketplace-mcp' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $operations as $operation ) : ?>
+						<?php
+						$user = get_userdata( $operation['user_id'] );
+						/* translators: %d: product ID. */
+						$product = $operation['product_name'] ? trim( $operation['product_name'] . ' ' . $operation['version'] ) : sprintf( __( 'Product %d', 'woo-marketplace-mcp' ), $operation['product_id'] );
+						?>
+						<tr>
+							<td><?php echo esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $operation['started'] ) ); ?></td>
+							<td><?php echo esc_html( $operation['assistant'] ? $operation['assistant'] : ( $user ? $user->display_name : '' ) ); ?></td>
+							<td><?php echo esc_html( $actions[ $operation['action'] ] ?? $operation['action'] ); ?></td>
+							<td><?php echo esc_html( $product ); ?></td>
+							<td><strong><?php echo esc_html( $statuses[ $operation['status'] ] ?? $operation['status'] ); ?></strong> <?php echo esc_html( $operation['message'] ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
 		<?php
 	}
 }

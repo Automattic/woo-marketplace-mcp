@@ -18,11 +18,11 @@ class ServerTest extends TestCase {
 	 * Only the server's own route exposes the abilities.
 	 */
 	public function test_abilities_are_not_public_elsewhere() {
-		foreach ( Registry::get_names() as $name ) {
+		foreach ( array_merge( Registry::get_names(), array( 'woo-marketplace/install-product', 'woo-marketplace/activate-product' ) ) as $name ) {
 			$meta = wp_get_ability( $name )->get_meta();
 			$this->assertFalse( $meta['show_in_rest'], $name );
 			$this->assertFalse( $meta['mcp']['public'], $name );
-			$this->assertTrue( $meta['annotations']['readonly'], $name );
+			$this->assertSame( in_array( $name, Registry::get_names(), true ), $meta['annotations']['readonly'], $name );
 		}
 	}
 

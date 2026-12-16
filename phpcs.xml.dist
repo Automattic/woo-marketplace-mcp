@@ -24,6 +24,7 @@
 			<property name="custom_capabilities" type="array">
 				<element value="manage_woocommerce"/>
 				<element value="woo_marketplace_read"/>
+				<element value="woo_marketplace_install"/>
 			</property>
 		</properties>
 	</rule>

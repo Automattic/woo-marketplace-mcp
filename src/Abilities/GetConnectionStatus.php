@@ -43,7 +43,7 @@ final class GetConnectionStatus {
 	public function get_args(): array {
 		return array(
 			'label'               => __( 'Get connection status', 'woo-marketplace-mcp' ),
-			'description'         => __( 'Check whether this store is connected to WooCommerce.com and which versions it runs. Use this first, or when another marketplace tool fails. This connection is read-only: it cannot install or update products.', 'woo-marketplace-mcp' ),
+			'description'         => __( 'Check whether this store is connected to WooCommerce.com and which versions it runs. Use this first, or when another marketplace tool fails. It also tells you whether you may install products. Updating products is not possible yet.', 'woo-marketplace-mcp' ),
 			'category'            => Registry::CATEGORY,
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -64,6 +64,10 @@ final class GetConnectionStatus {
 						'type'        => 'string',
 						'enum'        => array( 'active', 'inactive', 'not_installed' ),
 						'description' => __( 'WooCommerce.com Update Manager plugin, which delivers updates.', 'woo-marketplace-mcp' ),
+					),
+					'can_install'         => array(
+						'type'        => 'boolean',
+						'description' => __( 'Whether install-product and activate-product may be used. If false, an administrator can allow them under WooCommerce > Settings > Advanced > WooCommerce.com, and you may then need to reconnect to see the tools.', 'woo-marketplace-mcp' ),
 					),
 					'wordpress_version'   => array( 'type' => 'string' ),
 					'woocommerce_version' => array( 'type' => 'string' ),
@@ -90,6 +94,7 @@ final class GetConnectionStatus {
 			'connected'           => $connected,
 			'connect_url'         => $connected ? '' : $this->gateway->get_connect_url(),
 			'update_manager'      => $this->gateway->get_update_manager_status(),
+			'can_install'         => Capabilities::can_install(),
 			'wordpress_version'   => wp_get_wp_version(),
 			'woocommerce_version' => WC_VERSION,
 			'php_version'         => PHP_VERSION,
