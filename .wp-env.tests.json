@@ -1,0 +1,14 @@
+{
+	"core": null,
+	"phpVersion": "8.3",
+	"port": 8349,
+	"testsEnvironment": false,
+	"plugins": [
+		"https://downloads.wordpress.org/plugin/woocommerce.11.3.2.zip",
+		"https://downloads.wordpress.org/plugin/mcp-adapter.0.7.3.zip",
+		"."
+	],
+	"config": {
+		"WP_MEMORY_LIMIT": "512M"
+	}
+}

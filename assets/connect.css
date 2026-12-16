@@ -1,0 +1,15 @@
+/* Same background and side padding as WooCommerce's settings form. The bottom padding keeps the WordPress footer off the last button. */
+.wmm { padding: 1px 30px 100px; background: #f0f0f1; }
+.wmm > * { max-width: 860px; }
+.wmm h3 { margin-top: 2em; font-size: 14px; }
+.wmm-intro { font-size: 14px; max-width: 65ch; }
+.wmm-checks li { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.wmm-checks .is-ok .dashicons { color: #007017; }
+.wmm-checks .is-problem .dashicons { color: #996800; }
+.wmm-created { background: #fff; border: 1px solid #c3c4c7; padding: 0 20px 12px; margin-top: 2em; }
+.wmm-created h3 { margin-top: 1em; }
+.wmm-created li { margin-bottom: 14px; }
+.wmm-copy { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 8px; }
+.wmm-copy-label { flex: 0 0 150px; padding-top: 5px; color: #50575e; overflow-wrap: anywhere; }
+.wmm-copy code { flex: 1 1 280px; min-width: 0; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wmm-connections td { vertical-align: middle; }

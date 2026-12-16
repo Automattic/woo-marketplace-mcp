@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+vendor/
+composer.phar
+
+# Secrets and personal settings
+.env
+.env.*
+!.env.example
+auth.json
+*.pem
+*.key
+.wp-env.override.json
+.claude/settings.local.json
+.mcp.json
+.cursor/
+.codex/
+
+# Generated files
+*.mcpb
+*.zip
+*.log
+*.sql
+.phpunit.result.cache
+.phpcs-cache
+coverage/
+build/
+dist/
+
+# Internal planning
+docs/PLAN.md
+
+# Editors and system files
+.idea/
+.vscode/
+.DS_Store

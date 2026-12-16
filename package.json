@@ -1,0 +1,22 @@
+{
+	"name": "woo-marketplace-mcp",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Connect AI assistants to your WooCommerce.com purchases.",
+	"license": "GPL-3.0-or-later",
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"scripts": {
+		"env:start": "wp-env start",
+		"env:stop": "wp-env stop",
+		"wp": "wp-env run cli wp",
+		"test:start": "wp-env start --config=.wp-env.tests.json",
+		"test:stop": "wp-env stop --config=.wp-env.tests.json",
+		"test": "wp-env run cli --config=.wp-env.tests.json --env-cwd=wp-content/plugins/woo-marketplace-mcp vendor/bin/phpunit",
+		"lint": "vendor/bin/phpcs"
+	},
+	"devDependencies": {
+		"@wordpress/env": "12.3.0"
+	}
+}
