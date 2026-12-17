@@ -14,7 +14,8 @@
 		"test:start": "wp-env start --config=.wp-env.tests.json",
 		"test:stop": "wp-env stop --config=.wp-env.tests.json",
 		"test": "wp-env run cli --config=.wp-env.tests.json --env-cwd=wp-content/plugins/woo-marketplace-mcp vendor/bin/phpunit",
-		"lint": "vendor/bin/phpcs"
+		"lint": "vendor/bin/phpcs",
+		"build:zip": "bin/build-zip.sh"
 	},
 	"devDependencies": {
 		"@wordpress/env": "12.3.0"

@@ -83,6 +83,14 @@ Call the server directly with an application password:
 MCP_USER=... MCP_PASSWORD=... tests/e2e/mcp.sh tools/list
 ```
 
+## Build
+
+```sh
+npm run build:zip
+```
+
+This creates `woo-marketplace-mcp.zip` from the last commit. It contains only the files listed in `bin/build-zip.sh`.
+
 ## Code
 
 - `src/Gateway/WccomGateway.php` is the only code that calls WooCommerce's helper classes.
