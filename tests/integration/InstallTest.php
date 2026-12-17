@@ -470,14 +470,16 @@ class InstallTest extends TestCase {
 	 */
 	public function test_plugin_that_throws() {
 		// PHP includes a plugin file once per request, so this one needs its own name.
-		$code = "<?php\n/*\nPlugin Name: Test Product\nVersion: 1.2.3\nWoo: 1001:abc\n*/\nthrow new Exception( 'SECRET-path' );";
+		$code = "<?php\n/*\nPlugin Name: Test Product\nVersion: 1.2.3\nWoo: 1001:abc\n*/\necho 'SECRET-output';\nthrow new Exception( 'SECRET-path' );";
 		$this->make_package( '', '', array( self::FOLDER . '/throws.php' => $code ) );
 		$this->run_ability( 'install-product' );
 		$level  = ob_get_level();
 		$result = $this->run_ability( 'activate-product' );
+		$left   = ob_get_level() - $level;
 		while ( ob_get_level() > $level ) {
 			ob_end_clean();
 		}
+		$this->assertSame( 0, $left, 'An output buffer was left open.' );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'woo_marketplace_plugin_crashed', $result->get_error_code() );
@@ -499,9 +501,11 @@ class InstallTest extends TestCase {
 		);
 		$level  = ob_get_level();
 		$result = $this->run_ability( 'activate-product' );
+		$left   = ob_get_level() - $level;
 		while ( ob_get_level() > $level ) {
 			ob_end_clean();
 		}
+		$this->assertSame( 0, $left, 'An output buffer was left open.' );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'woo_marketplace_plugin_crashed', $result->get_error_code() );

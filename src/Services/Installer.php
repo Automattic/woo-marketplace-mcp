@@ -156,6 +156,7 @@ class Installer {
 		}
 
 		$before = $this->health->run();
+		$level  = ob_get_level();
 		try {
 			$activated = activate_plugin( $file );
 		} catch ( Throwable $error ) {
@@ -165,6 +166,12 @@ class Installer {
 				$this->undo_activation( $product );
 			}
 			return new WP_Error( 'woo_marketplace_plugin_crashed', __( 'The plugin crashed while it was being activated, so it is not active. It is still installed. An administrator can find the details under WooCommerce > Status > Logs.', 'woo-marketplace-mcp' ) );
+		} finally {
+			// WordPress leaves its output buffer open when a plugin throws. Anything the
+			// plugin printed would then end up in front of the JSON reply.
+			while ( ob_get_level() > $level && ob_end_clean() ) {
+				continue;
+			}
 		}
 
 		// WordPress also returns an error when the plugin printed something but is now active.
