@@ -1,8 +1,8 @@
 # Woo Marketplace for AI Assistants
 
-Lets a merchant connect their own AI assistant to their store and ask what they have bought on WooCommerce.com and what needs an update.
+Lets a merchant connect their own AI assistant to their store and ask what they have bought on WooCommerce.com and what needs an update. If an administrator allows it, the assistant can also install those purchases and activate plugins.
 
-**Status:** version 0.1.0, read-only. Installing and updating products is planned.
+**Status:** in development. Updating products is planned.
 
 ## Requirements
 
@@ -50,6 +50,22 @@ Then run `npm run env:start`. Disconnect the store before you switch servers, be
 
 The code is in `dev/mu-plugins/local-wccom.php`. It runs only when the site's environment type is `local`, and must not be in a release build. Some parts of the marketplace screen load in the browser straight from the real WooCommerce.com, whatever the setting.
 
+## Tools
+
+| Tool | What it does | Available |
+|---|---|---|
+| `get-connection-status` | Shows whether the store is connected and what the assistant may do | Always |
+| `list-purchases` | Lists purchases, subscriptions and updates | Always |
+| `get-operation` | Shows the result of earlier installs and activations | Always |
+| `install-product` | Installs one purchase and leaves it inactive | When installs are allowed |
+| `activate-product` | Activates one installed plugin | When installs are allowed |
+
+Installs are off until an administrator selects **Allow installs** in the same place as the connections. The setting applies to every assistant.
+
+- Activating a plugin, or installing a theme, uses one of the subscription's sites.
+- After activating a plugin, the store requests a few of its own pages. If one that worked before now fails, the plugin is switched off again. This finds crashes, not other problems.
+- Themes can be installed but not activated. Multisite is not supported.
+
 ## Test
 
 Tests use a separate site on port 8349 and fake every WooCommerce.com response.
@@ -72,6 +88,7 @@ MCP_USER=... MCP_PASSWORD=... tests/e2e/mcp.sh tools/list
 - `src/Gateway/WccomGateway.php` is the only code that calls WooCommerce's helper classes.
 - `src/Mcp/ServerProvider.php` is the only code that calls the MCP Adapter.
 - `src/Abilities/` has one class per tool.
+- `src/Services/` installs and activates products, checks requirements, and keeps the lock and log.
 - `src/Connect/` has the admin screen, connections and client formats.
 
-The assistant's user has only `read` and `woo_marketplace_read`. Do not give it core capabilities: an application password works on the whole REST API.
+The assistant's user has only `read` and `woo_marketplace_read`, plus `woo_marketplace_install` while installs are allowed. Do not give it core capabilities: an application password works on the whole REST API.

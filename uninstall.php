@@ -18,4 +18,6 @@ if ( $woo_marketplace_mcp_user && array( 'woo_marketplace_ai' ) === array_values
 
 remove_role( 'woo_marketplace_ai' );
 delete_option( 'woo_marketplace_mcp_user_id' );
+delete_option( 'woo_marketplace_mcp_operations' );
+delete_option( 'woo_marketplace_mcp.lock' );
 delete_transient( 'woo_marketplace_mcp_refreshed' );

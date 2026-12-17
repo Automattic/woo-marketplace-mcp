@@ -66,6 +66,193 @@ class WccomGateway {
 	 * @return array{products: array<int, array<string, mixed>>, updates_checked: bool}|WP_Error
 	 */
 	public function get_products() {
+		$rows = $this->get_rows();
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		return array(
+			'products'        => array_values( array_map( array( $this, 'to_product' ), $rows ) ),
+			'updates_checked' => $this->were_updates_checked(),
+		);
+	}
+
+	/**
+	 * One product, for a change. With several subscriptions for it, the one that is most
+	 * useful to this store wins: connected here, then unexpired with a free site, then unexpired.
+	 *
+	 * The result is for our own services only. It has two fields more than the public
+	 * ones: file (main plugin file or theme stylesheet) and can_download.
+	 *
+	 * @param int $product_id Product ID.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	public function find_product( int $product_id ) {
+		$rows = $this->get_rows();
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+
+		$best       = null;
+		$best_score = -1;
+		foreach ( $rows as $row ) {
+			if ( (int) $row['product_id'] !== $product_id ) {
+				continue;
+			}
+			$valid     = ! empty( $row['product_key'] ) && empty( $row['expired'] );
+			$connected = ! empty( $row['active'] );
+			$usable    = $valid && ( $connected || empty( $row['maxed'] ) );
+			$score     = ( $usable ? 4 : 0 ) + ( $valid ? 2 : 0 ) + ( $connected ? 1 : 0 );
+			if ( $score > $best_score ) {
+				$best_score = $score;
+				$best       = $this->to_product( $row ) + array(
+					'file'         => (string) ( $row['local']['path'] ?? '' ),
+					'can_download' => $usable,
+				);
+			}
+		}
+
+		return $best ?? new WP_Error( 'woo_marketplace_not_purchased', __( 'This product is not among the store\'s WooCommerce.com purchases. Use list-purchases to find the right product_id.', 'woo-marketplace-mcp' ) );
+	}
+
+	/**
+	 * Whether WooCommerce.com is installing this product right now.
+	 *
+	 * @param int $product_id Product ID.
+	 */
+	public function is_wccom_installing( int $product_id ): bool {
+		$this->load_installer();
+		$state = \WC_WCCOM_Site_Installation_State_Storage::get_state( $product_id );
+		return $state
+			&& \WC_WCCOM_Site_Installation_State::STEP_STATUS_IN_PROGRESS === $state->get_last_step_status()
+			&& (int) $state->get_started_date() > time() - HOUR_IN_SECONDS;
+	}
+
+	/**
+	 * Download and unpack a product into WordPress's upgrade folder.
+	 *
+	 * Runs WooCommerce's own installer steps, but not its installation manager. The manager
+	 * saves its progress per product, and an old or failed run there blocks every later one.
+	 *
+	 * @param int $product_id Product ID.
+	 * @return object|WP_Error WooCommerce's installation state.
+	 */
+	public function fetch_package( int $product_id ) {
+		$this->load_installer();
+		$state = \WC_WCCOM_Site_Installation_State::initiate_new( $product_id, 'woo-marketplace-mcp' );
+
+		$result = $this->run_installer_steps( $state, array( 'Get_Product_Info', 'Download_Product', 'Unpack_Product' ) );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		// WooCommerce checks only for an empty path here.
+		if ( ! is_string( $state->get_unpacked_path() ) ) {
+			return new WP_Error( 'woo_marketplace_unpack_failed', __( 'The downloaded package could not be unpacked. Nothing was installed.', 'woo-marketplace-mcp' ) );
+		}
+		return $state;
+	}
+
+	/**
+	 * Move an unpacked package into place. For a theme, WooCommerce also connects the subscription.
+	 *
+	 * @param object $state State from fetch_package().
+	 * @return true|WP_Error
+	 */
+	public function move_package( $state ) {
+		return $this->run_installer_steps( $state, array( 'Move_Product' ) );
+	}
+
+	/**
+	 * Delete an unpacked package that will not be installed.
+	 *
+	 * @param object $state State from fetch_package().
+	 */
+	public function discard_package( $state ): void {
+		global $wp_filesystem;
+		$path = $state->get_unpacked_path();
+		if ( is_string( $path ) && '' !== $path && $wp_filesystem ) {
+			$wp_filesystem->delete( $path, true );
+		}
+	}
+
+	/**
+	 * Forget which products are installed and connected, after a change.
+	 */
+	public function forget_installed(): void {
+		wp_clean_plugins_cache( false );
+		wp_clean_themes_cache( false );
+		\WC_Helper::get_local_woo_plugins( false );
+		\WC_Helper::get_local_woo_themes( false );
+		\WC_Helper::_flush_subscriptions_cache();
+	}
+
+	/**
+	 * Free the site that WooCommerce connected when it activated a plugin.
+	 *
+	 * @param string $file Main plugin file.
+	 */
+	public function disconnect_plugin( string $file ): void {
+		\WC_Helper::deactivated_plugin( $file );
+	}
+
+	/**
+	 * Run installer steps on a state that is not saved.
+	 *
+	 * @param object   $state State.
+	 * @param string[] $steps Step names.
+	 * @return true|WP_Error
+	 */
+	private function run_installer_steps( $state, array $steps ) {
+		try {
+			foreach ( $steps as $step ) {
+				$class = 'WC_WCCOM_Site_Installation_Step_' . $step;
+				( new $class( $state ) )->run();
+			}
+		} catch ( \WC_REST_WCCOM_Site_Installer_Error $error ) {
+			wc_get_logger()->error( $error->get_error_code() . ': ' . wp_strip_all_tags( (string) $error->get_error_message() ), array( 'source' => 'woo-marketplace-mcp' ) );
+			return new WP_Error( 'woo_marketplace_' . $error->get_error_code(), $this->get_installer_message( $error->get_error_code() ) );
+		}
+		return true;
+	}
+
+	/**
+	 * Explain an installer error. The original text can hold server paths, so it only goes to the log.
+	 *
+	 * @param string $code WooCommerce's error code.
+	 */
+	private function get_installer_message( string $code ): string {
+		switch ( $code ) {
+			case 'product_info_failed':
+			case 'invalid_product_info_response':
+				return __( 'WooCommerce.com did not return details for this product. Nothing was installed. Try again later.', 'woo-marketplace-mcp' );
+			case 'wccom_product_missing_subscription':
+				return __( 'WooCommerce.com found no subscription for this product. Nothing was installed.', 'woo-marketplace-mcp' );
+			case 'wccom_product_missing_package':
+			case 'wporg_product_missing_download_link':
+				return __( 'WooCommerce.com did not offer a download for this product. Nothing was installed. The subscription may have expired or have no free site.', 'woo-marketplace-mcp' );
+			case 'missing_download_path':
+				return __( 'The download failed. Nothing was installed. Try again later.', 'woo-marketplace-mcp' );
+			case 'missing_unpacked_path':
+				return __( 'The downloaded package could not be unpacked. Nothing was installed.', 'woo-marketplace-mcp' );
+			default:
+				return __( 'WooCommerce\'s installer reported an error. An administrator can find the details under WooCommerce > Status > Logs.', 'woo-marketplace-mcp' );
+		}
+	}
+
+	/**
+	 * Load the installer. WooCommerce does this only while it builds its own REST routes.
+	 */
+	private function load_installer(): void {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		\WC_WCCOM_Site::register_rest_namespace( array() );
+	}
+
+	/**
+	 * Rows from WooCommerce, or why there are none.
+	 *
+	 * @return array<int, array<string, mixed>>|WP_Error
+	 */
+	private function get_rows() {
 		if ( ! $this->is_connected() ) {
 			return new WP_Error(
 				'woo_marketplace_not_connected',
@@ -88,10 +275,7 @@ class WccomGateway {
 			return $error;
 		}
 
-		return array(
-			'products'        => array_values( array_map( array( $this, 'to_product' ), $rows ) ),
-			'updates_checked' => $this->were_updates_checked(),
-		);
+		return $rows;
 	}
 
 	/**

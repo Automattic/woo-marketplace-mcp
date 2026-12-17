@@ -13,3 +13,5 @@
 .wmm-copy-label { flex: 0 0 150px; padding-top: 5px; color: #50575e; overflow-wrap: anywhere; }
 .wmm-copy code { flex: 1 1 280px; min-width: 0; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wmm-connections td { vertical-align: middle; }
+.wmm-scroll { overflow-x: auto; }
+.wmm-scroll table { min-width: 640px; }
